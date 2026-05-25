@@ -1,114 +1,80 @@
 # Historical Dialogue RAG
 
-ASP.NET Core приложение для диалога с историческим деятелем на основе подготовленного корпуса его текстов.
+Web-приложение для диалога с историческими деятелями по подготовленным историческим текстам.
 
-Проект использует RAG-подход: пользователь задаёт вопрос, система ищет релевантные фрагменты в корпусе, передаёт их в LLM и формирует ответ с указанием источников.
-
-## Возможности
-
-- диалог с выбранным историческим деятелем;
-- ответы строго на основе найденных источников;
-- отображение использованных фрагментов и ссылок на источники;
-- ручной корпус в Markdown с YAML metadata;
-- валидация корпуса перед индексацией;
-- пересборка индекса одной CLI-командой;
-- web-интерфейс на Razor Pages.
+Пользователь выбирает деятеля, задаёт вопрос, система ищет релевантные фрагменты в его текстах и формирует ответ от лица этого деятеля. Ответ сопровождается источниками. Если подходящих материалов нет, приложение сообщает, что надёжный ответ дать нельзя.
 
 ## Технологии
 
 - .NET 9
 - ASP.NET Core
 - Razor Pages
+- Minimal API
 - Qdrant
 - Ollama
+- Yandex AI Studio / DeepSeek, опционально для генерации ответа
 - Markdown + YAML front matter
 - Docker Compose
 
-## Архитектура
+## Структура проекта
 
 ```text
 src/
-  HistoricalDialogueRag.Core
-    Domain models
-    Application contracts
-    Dialogue / indexing / validation services
+  HistoricalDialogueRag.Core/            # доменная логика, контракты, сценарии RAG
+  HistoricalDialogueRag.Infrastructure/  # Qdrant, Ollama, Yandex AI Studio, чтение файлов
+  HistoricalDialogueRag.Web/             # web-интерфейс, API, CLI-команды
 
-  HistoricalDialogueRag.Infrastructure
-    Markdown corpus reader
-    Qdrant vector store
-    Ollama embeddings
-    Ollama answer generation
-    JSON index registry
+tests/
+  HistoricalDialogueRag.Tests/
 
-  HistoricalDialogueRag.Web
-    Razor Pages UI
-    Minimal API endpoints
-    CLI commands
-    DI composition
-```
-
-Основная идея разделения:
-
-```text
-Web            ввод/вывод, UI, API, CLI
-Core           бизнес-сценарии и абстракции
-Infrastructure внешние системы и файловая система
-```
-
-## Формат корпуса
-
-Корпус хранится в `data/corpus`.
-
-```text
 data/
-  corpus/
-    lenin/
-      figure.json
-      clean/
-        april-theses-1917.md
-        state-and-revolution-chapter-1-1917.md
+  corpus/                                # исторические тексты
+  registry/                              # runtime-данные индексации
 ```
 
-`figure.json` описывает исторического деятеля:
+## Исторические тексты
 
-```json
-{
-  "figureId": "lenin",
-  "displayName": "Владимир Ленин",
-  "fullName": "Владимир Ильич Ленин",
-  "lifeYears": "1870–1924",
-  "defaultLanguage": "ru",
-  "persona": {
-    "shortDescription": "Российский революционер, политический теоретик и лидер большевиков.",
-    "answerStyle": "Отвечай от первого лица, в резком, полемическом и теоретически уверенном стиле. Используй только идеи, подтверждённые источниками.",
-    "fallbackMessage": "В доступных текстах нет достаточного основания для надёжного ответа."
-  }
-}
+Материалы исторических деятелей лежат в `data/corpus`.
+
+```text
+data/corpus/
+  lenin/
+    figure.json
+    clean/
+      april-theses-1917.md
+
+  trotsky/
+    figure.json
+    clean/
+      ...
+
+  plekhanov/
+    figure.json
+    clean/
+      ...
 ```
 
-Каждый документ корпуса — это `.md` файл с YAML metadata:
+`figure.json` описывает исторического деятеля: имя, годы жизни, язык и стиль ответа.
+
+Каждый `.md` файл в `clean/` — отдельный исторический текст с YAML metadata:
 
 ```md
 ---
-documentId: lenin-april-theses-1917
-figureId: lenin
-title: Апрельские тезисы
-author: Владимир Ильич Ленин
+documentId: trotsky-example-1905
+figureId: trotsky
+title: Название текста
+author: Лев Давидович Троцкий
 documentType: Article
-date: 1917-04-07
-year: 1917
-textLanguage: ru
-originalLanguage: ru
+year: 1905
 sourceName: Викитека
-sourceUrl: "https://ru.wikisource.org/wiki/..."
-license: public-domain
+sourceUrl: "https://..."
 quality: Checked
 ---
 
-# Апрельские тезисы
-
 Текст источника...
 ```
+
+В индексацию попадают проверенные материалы с `quality: Checked`.
 
 ## Быстрый запуск
 
@@ -118,52 +84,87 @@ quality: Checked
 docker compose up -d
 ```
 
-Qdrant dashboard:
+Панель Qdrant:
 
 ```text
 http://localhost:6333/dashboard
 ```
 
-### 2. Установить модели Ollama
+### 2. Подготовить Ollama
+
+Ollama используется для embeddings, то есть для поиска релевантных фрагментов по смыслу.
 
 ```bash
 ollama pull nomic-embed-text
+```
+
+Если генерация ответа тоже должна идти локально через Ollama:
+
+```bash
 ollama pull llama3.1
 ```
 
-### 3. Проверить корпус
+Включить Ollama как генератор ответа:
+
+```powershell
+$env:Answers__Provider = "ollama"
+```
+
+### 3. Проверить материалы
 
 ```bash
-dotnet run --project src/HistoricalDialogueRag.Web -- corpus validate --figure lenin
+dotnet run --project src/HistoricalDialogueRag.Web -- corpus validate --figure trotsky
 ```
 
 ### 4. Пересобрать индекс
 
 ```bash
-dotnet run --project src/HistoricalDialogueRag.Web -- rebuild --figure lenin
+dotnet run --project src/HistoricalDialogueRag.Web -- rebuild --figure trotsky
 ```
 
-### 5. Запустить web-приложение
+Для каждого деятеля индекс пересобирается отдельно.
+
+### 5. Запустить сайт
 
 ```bash
 dotnet run --project src/HistoricalDialogueRag.Web -- api
 ```
 
-По умолчанию приложение доступно по адресу:
+Открыть:
 
 ```text
 http://localhost:5133
 ```
 
+## Yandex AI Studio / DeepSeek
+
+Yandex AI Studio можно использовать только для генерации финального ответа. Поиск по текстам всё равно использует Ollama embeddings и Qdrant.
+
+```powershell
+$env:Answers__Provider = "yandex"
+$env:Answers__Yandex__BaseUrl = "https://ai.api.cloud.yandex.net/v1"
+$env:Answers__Yandex__ApiKey = "your-api-key"
+$env:Answers__Yandex__FolderId = "your-folder-id"
+$env:Answers__Yandex__Model = "deepseek-v32"
+```
+
+API-ключи не нужно хранить в репозитории.
+
 ## API
 
-### Получить список деятелей
+API запускается той же командой, что и сайт:
+
+```bash
+dotnet run --project src/HistoricalDialogueRag.Web -- api
+```
+
+Получить список деятелей:
 
 ```http
 GET /api/figures
 ```
 
-### Задать вопрос
+Задать вопрос:
 
 ```http
 POST /api/dialogue/ask
@@ -173,53 +174,31 @@ POST /api/dialogue/ask
 
 ```json
 {
-  "figureId": "lenin",
-  "question": "Что такое государство?",
+  "figureId": "trotsky",
+  "question": "Как вы понимаете роль политической борьбы?",
   "topK": 6,
   "minScore": 0.0
 }
 ```
 
-Пример ответа:
-
-```json
-{
-  "answer": "...",
-  "usedContext": true,
-  "sources": [
-    {
-      "documentTitle": "Государство и революция. Глава I",
-      "author": "Владимир Ильич Ленин",
-      "documentType": "BookFragment",
-      "year": 1917,
-      "sourceName": "Викитека",
-      "sourceUrl": "https://...",
-      "chunkIndex": 0,
-      "score": 0.73
-    }
-  ],
-  "message": null
-}
-```
-
 ## CLI-команды
 
-Проверить корпус:
+Проверить материалы:
 
 ```bash
-dotnet run --project src/HistoricalDialogueRag.Web -- corpus validate --figure lenin
+dotnet run --project src/HistoricalDialogueRag.Web -- corpus validate --figure trotsky
 ```
 
-Индексировать корпус:
+Индексировать материалы:
 
 ```bash
-dotnet run --project src/HistoricalDialogueRag.Web -- ingest --figure lenin
+dotnet run --project src/HistoricalDialogueRag.Web -- ingest --figure trotsky
 ```
 
 Полностью пересобрать индекс:
 
 ```bash
-dotnet run --project src/HistoricalDialogueRag.Web -- rebuild --figure lenin
+dotnet run --project src/HistoricalDialogueRag.Web -- rebuild --figure trotsky
 ```
 
 Запустить сайт и API:
@@ -227,33 +206,3 @@ dotnet run --project src/HistoricalDialogueRag.Web -- rebuild --figure lenin
 ```bash
 dotnet run --project src/HistoricalDialogueRag.Web -- api
 ```
-
-## Что не хранится в Git
-
-В репозиторий добавляется исходный корпус:
-
-```text
-data/corpus/
-```
-
-Не добавляются runtime-артефакты:
-
-```text
-data/registry/
-bin/
-obj/
-Qdrant storage
-.env
-```
-
-## Статус проекта
-
-MVP-версия поддерживает:
-
-- ручной корпус исторических текстов;
-- валидацию Markdown-документов;
-- индексацию в Qdrant;
-- embeddings через Ollama;
-- генерацию ответа через Ollama;
-- web-интерфейс для диалога;
-- отображение источников ответа.
