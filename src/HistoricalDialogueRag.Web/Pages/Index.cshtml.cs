@@ -109,6 +109,6 @@ public class IndexModel : PageModel
         public int TopK { get; set; } = 6;
 
         [Range(0, 1)]
-        public double MinScore { get; set; } = 0.0;
+        public double MinScore { get; set; } = 0.45;
     }
 }

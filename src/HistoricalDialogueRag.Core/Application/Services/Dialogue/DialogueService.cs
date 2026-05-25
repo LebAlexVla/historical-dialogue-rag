@@ -6,6 +6,8 @@ namespace HistoricalDialogueRag.Core.Application.Services.Dialogue;
 
 public sealed class DialogueService : IDialogueService
 {
+    private const double MinAcceptedContextScore = 0.45;
+    
     private readonly IFigureProfileProvider _figureProfileProvider;
     private readonly IContextRetriever _contextRetriever;
     private readonly IPromptComposer _promptComposer;
@@ -33,13 +35,19 @@ public sealed class DialogueService : IDialogueService
             request.FigureId,
             cancellationToken);
 
+        var effectiveMinScore = Math.Max(request.MinScore, MinAcceptedContextScore);
+
         var contextChunks = await _contextRetriever.RetrieveAsync(
             new ContextRetrievalRequest(
                 request.FigureId,
                 request.Question,
                 request.TopK,
-                request.MinScore),
+                effectiveMinScore),
             cancellationToken);
+
+        contextChunks = contextChunks
+            .Where(item => item.Score >= effectiveMinScore)
+            .ToList();
 
         if (contextChunks.Count == 0)
         {
@@ -71,6 +79,15 @@ public sealed class DialogueService : IDialogueService
         var answer = string.IsNullOrWhiteSpace(generated.Text)
             ? figure.Persona.FallbackMessage
             : generated.Text.Trim();
+
+        if (IsNotEnoughContextAnswer(answer, figure.Persona.FallbackMessage))
+        {
+            return new AskResponse(
+                Answer: null,
+                UsedContext: false,
+                Sources: [],
+                Message: figure.Persona.FallbackMessage);
+        }
 
         var sources = contextChunks
             .Select(ToSourceDto)
@@ -117,6 +134,27 @@ public sealed class DialogueService : IDialogueService
                 Text:
                 {item.Chunk.Text}
                 """;
+    }
+
+    private static bool IsNotEnoughContextAnswer(
+        string answer,
+        string fallbackMessage)
+    {
+        var normalizedAnswer = NormalizeForComparison(answer);
+
+        return normalizedAnswer == "not_enough_context"
+               || normalizedAnswer.StartsWith("not_enough_context ");
+    }
+
+    private static string NormalizeForComparison(string value)
+    {
+        return value
+            .Trim()
+            .Trim('"')
+            .Trim((char)39)
+            .Trim('`')
+            .Trim()
+            .ToLowerInvariant();
     }
 
     private static SourceDto ToSourceDto(RetrievedContextChunk item)
