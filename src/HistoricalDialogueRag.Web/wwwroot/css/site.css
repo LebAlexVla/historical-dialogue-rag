@@ -236,7 +236,7 @@ input:focus {
 }
 
 .answer {
-    white-space: pre-wrap;
+    white-space: pre-line;
     line-height: 1.7;
     background: rgba(8, 11, 17, 0.74);
     border: 1px solid var(--panel-border);

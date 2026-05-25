@@ -7,26 +7,26 @@
 
 <section class="hero">
     <div class="hero-content">
-        <p class="eyebrow">Historical Dialogue RAG</p>
+        <p class="eyebrow">История через источники</p>
         <h1>Диалог с историческим деятелем</h1>
         <p class="hero-text">
-            Задайте вопрос историческому деятелю. Система найдёт релевантные фрагменты в корпусе текстов,
-            сформирует ответ через Ollama и покажет использованные источники.
+            Задайте вопрос историческому деятелю и получите ответ, основанный на его текстах:
+            речах, статьях, письмах и фрагментах книг.
         </p>
 
         <div class="badges">
-            <span>ASP.NET Core</span>
-            <span>Qdrant</span>
-            <span>Ollama</span>
-            <span>RAG</span>
+            <span>проверяемые источники</span>
+            <span>ответ с опорой на тексты</span>
+            <span>удобный формат диалога</span>
         </div>
     </div>
 
     <aside class="hero-card">
-        <div class="hero-card-label">Текущий корпус</div>
+        <div class="hero-card-label">Выбранный деятель</div>
         <div class="hero-card-title">@Model.SelectedFigureName</div>
         <div class="hero-card-text">
-            Перед вопросами выполните validate и rebuild, чтобы индекс в Qdrant соответствовал текущим текстам.
+            Ответ строится по подготовленным историческим материалам. После ответа можно посмотреть,
+            какие источники были использованы.
         </div>
     </aside>
 </section>
@@ -43,8 +43,8 @@
         @if (!Model.HasFigures)
         {
             <div class="alert alert-error">
-                <strong>Корпус не найден.</strong>
-                <div>Проверьте папку <code>data/corpus</code> и наличие <code>figure.json</code>.</div>
+                <strong>Исторические тексты не найдены.</strong>
+                <div>Проверьте, что для проекта добавлены материалы хотя бы одного деятеля.</div>
             </div>
         }
         else
@@ -70,7 +70,7 @@
 
                 <div class="params">
                     <div class="field">
-                        <label asp-for="Input.TopK">Количество фрагментов</label>
+                        <label asp-for="Input.TopK">Количество источников</label>
                         <input asp-for="Input.TopK" type="number" min="1" max="20" />
                     </div>
 
@@ -97,7 +97,7 @@
             @if (Model.AskResponse is not null)
             {
                 <span class="status-pill">
-                    @(Model.AskResponse.UsedContext ? "Контекст найден" : "Контекста недостаточно")
+                    @(Model.AskResponse.UsedContext ? "Источники найдены" : "Источников недостаточно")
                 </span>
             }
         </div>
@@ -116,7 +116,7 @@
                 <div class="empty-state-icon">?</div>
                 <h3>Ответ появится здесь</h3>
                 <p>
-                    Сначала пересоберите индекс командой <code>rebuild</code>, затем задайте вопрос.
+                    Выберите исторического деятеля, задайте вопрос и посмотрите ответ вместе с источниками.
                 </p>
             </div>
         }
@@ -125,9 +125,7 @@
         {
             if (Model.AskResponse.UsedContext)
             {
-                <article class="answer">
-                    @Model.AskResponse.Answer
-                </article>
+                <article class="answer">@Model.AskResponse.Answer</article>
 
                 <div class="sources-header">
                     <h3>Источники</h3>
@@ -147,7 +145,7 @@
 
                             <div class="source-details">
                                 <span>Фрагмент: @source.ChunkIndex</span>
-                                <span>Score: @source.Score</span>
+                                <span>Релевантность: @source.Score</span>
                             </div>
 
                             <a href="@source.SourceUrl" target="_blank" rel="noreferrer">
