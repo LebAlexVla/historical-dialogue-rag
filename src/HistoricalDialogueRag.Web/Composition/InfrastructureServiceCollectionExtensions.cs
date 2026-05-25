@@ -7,6 +7,7 @@ using HistoricalDialogueRag.Infrastructure.Corpus;
 using HistoricalDialogueRag.Infrastructure.Embeddings;
 using HistoricalDialogueRag.Infrastructure.Registry;
 using HistoricalDialogueRag.Infrastructure.VectorStore;
+using Microsoft.Extensions.Options;
 
 namespace HistoricalDialogueRag.Web.Composition;
 
@@ -51,16 +52,14 @@ public static class InfrastructureServiceCollectionExtensions
         services
             .AddOptions<AnswersOptions>()
             .Bind(configuration.GetSection(AnswersOptions.SectionName))
-            .Validate(options =>
-                !string.IsNullOrWhiteSpace(options.Provider) &&
-                !string.IsNullOrWhiteSpace(options.Ollama.BaseUrl) &&
-                !string.IsNullOrWhiteSpace(options.Ollama.Model) &&
-                options.Ollama.NumPredict > 0)
+            .Validate(IsValidAnswersOptions)
             .ValidateOnStart();
 
         services.AddHttpClient<OllamaEmbeddingProvider>();
         services.AddHttpClient<OllamaAnswerGenerator>();
         services.AddHttpClient<QdrantVectorStore>();
+
+        services.AddSingleton<YandexAiStudioAnswerGenerator>();
 
         services.AddSingleton<ICorpusDocumentProvider, ManualMarkdownCorpusDocumentProvider>();
         services.AddSingleton<IFigureProfileProvider, FileFigureProfileProvider>();
@@ -74,8 +73,40 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IIndexRegistry, JsonIndexRegistry>();
 
         services.AddSingleton<IAnswerGenerator>(serviceProvider =>
-            serviceProvider.GetRequiredService<OllamaAnswerGenerator>());
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<AnswersOptions>>().Value;
+
+            return options.Provider.Trim().ToLowerInvariant() switch
+            {
+                "ollama" => serviceProvider.GetRequiredService<OllamaAnswerGenerator>(),
+                "yandex" => serviceProvider.GetRequiredService<YandexAiStudioAnswerGenerator>(),
+                _ => throw new InvalidOperationException(
+                    $"Unsupported answer provider: '{options.Provider}'. Supported values: ollama, yandex.")
+            };
+        });
 
         return services;
+    }
+
+    private static bool IsValidAnswersOptions(AnswersOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(options.Provider))
+            return false;
+
+        return options.Provider.Trim().ToLowerInvariant() switch
+        {
+            "ollama" =>
+                !string.IsNullOrWhiteSpace(options.Ollama.BaseUrl) &&
+                !string.IsNullOrWhiteSpace(options.Ollama.Model) &&
+                options.Ollama.NumPredict > 0,
+
+            "yandex" =>
+                !string.IsNullOrWhiteSpace(options.Yandex.BaseUrl) &&
+                !string.IsNullOrWhiteSpace(options.Yandex.ApiKey) &&
+                !string.IsNullOrWhiteSpace(options.Yandex.FolderId) &&
+                !string.IsNullOrWhiteSpace(options.Yandex.Model),
+
+            _ => false
+        };
     }
 }
