@@ -31,21 +31,23 @@ public sealed class QdrantVectorStore : IVectorStore
         IReadOnlyList<VectorPoint> points,
         CancellationToken cancellationToken)
     {
-        if (points.Count == 0)
-            return;
-
         await EnsureCollectionAsync(cancellationToken);
 
-        var request = new QdrantUpsertRequest(
-            points.Select(ToQdrantPoint).ToList());
+        const int batchSize = 64;
 
-        using var response = await _httpClient.PutAsJsonAsync(
-            $"/collections/{_options.CollectionName}/points?wait=true",
-            request,
-            JsonOptions,
-            cancellationToken);
+        foreach (var batch in points.Chunk(batchSize))
+        {
+            var request = new QdrantUpsertRequest(
+                Points: batch.Select(ToQdrantPoint).ToList());
 
-        await EnsureSuccessAsync(response, "upsert points", cancellationToken);
+            using var response = await _httpClient.PutAsJsonAsync(
+                $"/collections/{_options.CollectionName}/points?wait=true",
+                request,
+                JsonOptions,
+                cancellationToken);
+
+            await EnsureSuccessAsync(response, "upsert points", cancellationToken);
+        }
     }
 
     public async Task<IReadOnlyList<VectorSearchResult>> SearchAsync(
